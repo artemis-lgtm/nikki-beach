@@ -291,7 +291,8 @@ const BUILTIN_VIEWS = [
   { id: 'all', name: 'All leads', source: 'all', builtin: true },
   { id: 'airtable', name: 'Airtable Leads', source: 'airtable', builtin: true },
   { id: 'continuity', name: 'Continuity Leads', source: 'continuity', builtin: true },
-  { id: 'declined', name: 'Declined by us', source: 'declined', builtin: true },   // 11/1 Peter: our own declines get their own list
+  { id: 'declined', name: 'Declined by us', source: 'declined', builtin: true },
+  { id: 'archived', name: 'Archived deals', source: 'archived', builtin: true },   // 12/9 Peter: his closed Cloze deals, 2016 to 2021   // 11/1 Peter: our own declines get their own list
   { id: 'areas', name: 'Discovery Areas', source: 'areas', builtin: true },   // 11/1 Peter: the map's areas as a list (renamed from search areas)
 ];
 const allViews = () => { const vs = [...BUILTIN_VIEWS, ...(state.views || [])]; const ord = state.viewOrder || []; const rank = (v) => { const i = ord.indexOf(v.id); return i < 0 ? 1000 + vs.indexOf(v) : i; }; return vs.sort((a, b) => rank(a) - rank(b)); };
@@ -301,9 +302,11 @@ const lsGet = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { r
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 const isAirtableLead = (l) => !!l.airtable;
 const isContinuityLead = (l) => !l.airtable || !!l.monday;
+// 12/9 Peter via Franka: old Cloze deals (source 'archive' or tag 'cloze-archive') only show under Archived deals.
+const isArchivedLead = (l) => l.source === 'archive' || (l.tags || []).includes('cloze-archive');
 // "Bahia Cabana OR Selene" matches either phrase
 const matchesQ = (l, q) => { if (!q) return true; const hay = [l.name, l.ref, l.address, l.city, l.country, ...(l.monday?.columns || []).map(c => c.text), ...(l.airtable?.columns || []).map(c => c.text)].join(' ').toLowerCase(); return q.split(/\s+OR\s+/i).map(x => x.trim().toLowerCase()).filter(Boolean).some(x => hay.includes(x)); };
-const viewLeads = (v, extraQ) => v.source === 'areas' ? (state.areas || []) : state.leads.filter(l => (v.source === 'airtable' ? isAirtableLead(l) && !l.declined_at : v.source === 'continuity' ? isContinuityLead(l) && !l.declined_at : v.source === 'declined' ? !!l.declined_at : true)
+const viewLeads = (v, extraQ) => v.source === 'areas' ? (state.areas || []) : state.leads.filter(l => (v.source === 'archived' ? isArchivedLead(l) : isArchivedLead(l) ? false : v.source === 'airtable' ? isAirtableLead(l) && !l.declined_at : v.source === 'continuity' ? isContinuityLead(l) && !l.declined_at : v.source === 'declined' ? !!l.declined_at : true)
   && (!v.nb_status || l.airtable?.status === v.nb_status) && matchesQ(l, v.q) && matchesQ(l, extraQ));
 async function saveViews(list) { state.views = await api('/api/views', { method: 'PUT', body: list }); }
 function viewModal(v = null) {
