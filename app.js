@@ -246,7 +246,8 @@ function groupMap(leads, color) {
   return wrap;
 }
 // Date a property went on the board (Monday's own timestamp), and the 10-day "New listing" badge (Austin 9/30)
-const dateAdded = (l) => l.monday?.created_at || l.airtable?.created_at || l.created_at;
+// 12/28 Peter: archived deals show the last real interaction, not the day they were loaded.
+const dateAdded = (l) => (isArchivedLead(l) && l.last_interaction_at) || l.monday?.created_at || l.airtable?.created_at || l.created_at;
 const isNewListing = (l) => !l.handed_off_at && !l.declined_at && !NB_RED.has(l.airtable?.status) && (Date.now() - Date.parse(dateAdded(l))) < 10 * 86400000;
 // 10/14 Austin: Nikki Beach's Airtable BD CRM, mirrored by scripts/airtable-sync.py. Their status decides the group.
 const NB_STATUS_ORDER = ['IN INITIAL REVIEW', 'ONGOING', 'IN PROGRESS', 'PENDING', 'WAITING MORE INFO', 'WAITING INTERNAL FEEDBACK', 'ON HOLD', 'ON HOLD (BY OWNER)', 'SIGNED', 'NO STATUS', 'LOST', 'DECLINED', 'DO NOT ENGAGE - FRAUD'];
@@ -450,7 +451,7 @@ function leadPopup(l) {
     suitablePicker(l),
     h('div', { class: 'sub' }, [l.ref, leadPlace(l), l.address].filter(Boolean).join(' · ')),
     h('div', { class: 'g-pills', style: { marginBottom: '14px' } }, h('span', { class: 'pill' }, leadType(l)), statusPill(l), tempPicker(l)),
-    h('dl', { class: 'kv' }, kv('Date added', fmt.date(dateAdded(l))), kv('Declined by us', l.declined_at ? `${fmt.date(l.declined_at)}${l.decline_reason ? ': ' + l.decline_reason : ''}` : ''), kv('Summary', l.airtable ? '' : (l.summary || '')),
+    h('dl', { class: 'kv' }, kv(isArchivedLead(l) && l.last_interaction_at ? 'Last interaction' : 'Date added', fmt.date(dateAdded(l))), kv('Declined by us', l.declined_at ? `${fmt.date(l.declined_at)}${l.decline_reason ? ': ' + l.decline_reason : ''}` : ''), kv('Summary', l.airtable ? '' : (l.summary || '')),
       ...at.map(c => kv(c.title, c.title === 'Initial contact made' || c.title === 'Deadline' ? fmt.date(c.text) : c.text)),
       ...md.map(c => kv(c.title, c.text))),
     popupPeople(l),
@@ -704,7 +705,7 @@ function viewPipeline(main) {
       : (l.airtable && !l.monday) ? nbGroup(l.airtable.status)
       : l.checklist?.group ? groupLook(l.checklist.group)   // 11/16 Peter: a property can be filed under a group by hand (Gulfstream -> Palm Beach)
       : [l.monday?.group || 'Our leads', l.monday?.group_color || 'var(--muted)', l.monday?.group_order ?? 99];   // 11/1 Peter: Monday is retired; the group names it left behind stay as our own
-    for (const l of [...ls].sort((a, b) => (bucket(a)[2] - bucket(b)[2]) || ((a.monday?.item_order ?? a.airtable?.item_order ?? 999) - (b.monday?.item_order ?? b.airtable?.item_order ?? 999)))) {
+    for (const l of [...ls].sort((a, b) => (bucket(a)[2] - bucket(b)[2]) || ((a.monday?.item_order ?? a.airtable?.item_order ?? 999) - (b.monday?.item_order ?? b.airtable?.item_order ?? 999)) || (v.source === 'archived' ? Date.parse(dateAdded(b)) - Date.parse(dateAdded(a)) : 0))) {
       const [g, gc] = bucket(l);
       if (!groups.has(g)) groups.set(g, { color: gc, leads: [] });
       groups.get(g).leads.push(l);
@@ -719,7 +720,7 @@ function viewPipeline(main) {
         collapsible ? h('button', { class: 'btn sm', 'data-keep': '1', onclick: () => { state.nbOpen = { ...(state.nbOpen || {}), [g]: !open }; draw(); } }, open ? 'Hide' : `Show all ${leads.length}`) : null,
         h('span', { style: { marginLeft: 'auto' } }, groupMapButton(leads))),   // area map on the right; More columns buttons removed 9/30 (the scrollbar stays)
       (open && box.append(h('table', { class: 'table' },
-        h('thead', {}, h('tr', {}, h('th', {}, 'Property'), h('th', { style: { whiteSpace: 'nowrap' } }, 'Date added'), h('th', {}, 'Hot / cold'), nb ? null : h('th', { style: { whiteSpace: 'nowrap' } }, 'Nikki Beach status'), cols.map(c => h('th', { style: { whiteSpace: 'nowrap' } }, c)))),
+        h('thead', {}, h('tr', {}, h('th', {}, 'Property'), h('th', { style: { whiteSpace: 'nowrap' } }, v.source === 'archived' ? 'Last interaction' : 'Date added'), h('th', {}, 'Hot / cold'), nb ? null : h('th', { style: { whiteSpace: 'nowrap' } }, 'Nikki Beach status'), cols.map(c => h('th', { style: { whiteSpace: 'nowrap' } }, c)))),
         h('tbody', {}, leads.map(l => h('tr', { class: l.declined_at ? 'handed-off-row declined-row' : l.handed_off_at ? 'handed-off-row' : '', onclick: (e) => { if (e.target.closest('select,a,button')) return; leadPopup(l); } },
           h('td', { style: { minWidth: '200px' } }, h('div', { class: 'lead-name' }, l.name, isNewListing(l) ? h('span', { class: 'new-listing' }, 'New listing') : null), h('div', { class: 'lead-loc' }, l.ref)),
           h('td', { class: 'small', style: { whiteSpace: 'nowrap' } }, fmt.date(dateAdded(l))),
